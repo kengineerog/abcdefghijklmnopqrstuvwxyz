@@ -85,7 +85,7 @@ jobs:
           apks=(app/build/outputs/apk/release/app-*-release.apk)
           test "${#apks[@]}" -eq 4
           for apk in "${apks[@]}"; do
-            abi="$(basename "$apk" | sed -E 's/^app-(.*)-release\\.apk$/\\1/')"
+            abi="$(basename "$apk" | sed -E 's/^app-(.*)-release\.apk$/\1/')"
             cp "$apk" "$RUNNER_TEMP/homedroid-test-dist/homedroid-test-$abi.apk"
           done
 
@@ -93,7 +93,7 @@ jobs:
             test -s "$RUNNER_TEMP/homedroid-test-dist/homedroid-test-$abi.apk"
           done
 
-          version="$(sed -n 's/^[[:space:]]*versionName = "\\([^"]*\\)".*/\\1/p' app/build.gradle.kts | head -n 1)"
+          version="$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
           source_sha="$(git -C "$GITHUB_WORKSPACE/homedroid" rev-parse HEAD)"
           {
             echo "Homedroid version: $version"
