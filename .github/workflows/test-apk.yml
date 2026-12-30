@@ -1,0 +1,138 @@
+name: Homedroid test APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Homedroid branch or commit to build
+        required: true
+        default: feature/jdownloader2-module
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: homedroid-test-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and publish test APKs
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 30.0.16248370
+
+    steps:
+      - name: Check out the private release repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Check out Homedroid source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: kengineerog/homedroid
+          ref: ${{ github.event.inputs.source_ref || 'feature/jdownloader2-module' }}
+          path: homedroid
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Run Homedroid Node tests
+        working-directory: homedroid
+        run: node --test tests/*.test.cjs
+
+      - name: Install Android NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build native binaries for all APK ABIs
+        working-directory: homedroid
+        run: native/build-all.sh arm64-v8a armeabi-v7a x86_64
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: Run JVM tests, lint, and build the test APKs
+        working-directory: homedroid
+        run: |
+          ./gradlew --no-daemon -PcameraTest=true testDebugUnitTest lintDebug assembleRelease
+
+      - name: Collect APKs and checksums
+        working-directory: homedroid
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/homedroid-test-dist"
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/app-*-release.apk)
+          test "${#apks[@]}" -eq 4
+          for apk in "${apks[@]}"; do
+            abi="$(basename "$apk" | sed -E 's/^app-(.*)-release\\.apk$/\\1/')"
+            cp "$apk" "$RUNNER_TEMP/homedroid-test-dist/homedroid-test-$abi.apk"
+          done
+
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            test -s "$RUNNER_TEMP/homedroid-test-dist/homedroid-test-$abi.apk"
+          done
+
+          version="$(sed -n 's/^[[:space:]]*versionName = "\\([^"]*\\)".*/\\1/p' app/build.gradle.kts | head -n 1)"
+          source_sha="$(git -C "$GITHUB_WORKSPACE/homedroid" rev-parse HEAD)"
+          {
+            echo "Homedroid version: $version"
+            echo "Source repository: kengineerog/homedroid"
+            echo "Source ref: ${{ github.event.inputs.source_ref || 'feature/jdownloader2-module' }}"
+            echo "Source commit: $source_sha"
+            echo "Test application ID: dev.homedroid.cameratest"
+            echo "Signing: Gradle's default debug key (no production signing key is used)"
+            echo "These APKs install alongside the production Homedroid app and cannot update it."
+          } > "$RUNNER_TEMP/homedroid-test-dist/BUILD-INFO.txt"
+
+          (cd "$RUNNER_TEMP/homedroid-test-dist" && sha256sum *.apk > SHA256SUMS)
+          ls -lh "$RUNNER_TEMP/homedroid-test-dist"
+
+      - name: Publish private test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="homedroid-test-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          notes="$RUNNER_TEMP/homedroid-test-release-notes.md"
+          cat > "$notes" <<'NOTES'
+          Automated Homedroid test build.
+
+          - Built from the feature branch in `kengineerog/homedroid`.
+          - Test application ID: `dev.homedroid.cameratest` (installs alongside the normal app).
+          - Signed with the Gradle debug key; this is not a production-signed update.
+          - Install the APK matching the phone's ABI. `universal` is available if unsure.
+          - Includes the JDownloader 2 module and external Downloads-folder selection.
+          NOTES
+
+          dist="$RUNNER_TEMP/homedroid-test-dist"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$tag" "$dist"/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" "$dist"/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Homedroid test build #$GITHUB_RUN_NUMBER" \
+              --notes-file "$notes" \
+              --prerelease \
+              --target "$GITHUB_SHA"
+          fi
