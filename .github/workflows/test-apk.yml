@@ -8,7 +8,7 @@ on:
       source_ref:
         description: Homedroid branch or commit to build
         required: true
-        default: 531d5b6762f1052184d88eb347b0d5d48362b098
+        default: e7aa07e4214e6a1ae35aec111ad83d654dc395e1
         type: string
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: kengineerog/homedroid
-          ref: ${{ github.event.inputs.source_ref || '531d5b6762f1052184d88eb347b0d5d48362b098' }}
+          ref: ${{ github.event.inputs.source_ref || 'e7aa07e4214e6a1ae35aec111ad83d654dc395e1' }}
           path: homedroid
           persist-credentials: false
 
@@ -113,7 +113,7 @@ jobs:
           {
             echo "Homedroid version: $version"
             echo "Source repository: kengineerog/homedroid"
-            echo "Source ref: ${{ github.event.inputs.source_ref || '531d5b6762f1052184d88eb347b0d5d48362b098' }}"
+            echo "Source ref: ${{ github.event.inputs.source_ref || 'e7aa07e4214e6a1ae35aec111ad83d654dc395e1' }}"
             echo "Source commit: $source_sha"
             echo "Test application ID: dev.homedroid.cameratest"
             echo "Signing: Gradle's default debug key (no production signing key is used)"
@@ -138,6 +138,7 @@ jobs:
           - Signed with the Gradle debug key; this is not a production-signed update.
           - Install the APK matching the phone's ABI. `universal` is available if unsure.
           - Includes the JDownloader 2 module and external Downloads-folder selection.
+          - JDownloader 2 has no Homedroid login: anyone who can reach its address can control it.
           NOTES
 
           dist="$RUNNER_TEMP/homedroid-test-dist"
