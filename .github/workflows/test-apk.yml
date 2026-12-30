@@ -8,7 +8,7 @@ on:
       source_ref:
         description: Homedroid branch or commit to build
         required: true
-        default: 386fd0768b2900fc9cf308040abb72b21f913615
+        default: 7e45d4672146ce687199ce13274e465ee8d6b0dc
         type: string
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: kengineerog/homedroid
-          ref: ${{ github.event.inputs.source_ref || '386fd0768b2900fc9cf308040abb72b21f913615' }}
+          ref: ${{ github.event.inputs.source_ref || '7e45d4672146ce687199ce13274e465ee8d6b0dc' }}
           path: homedroid
           persist-credentials: false
 
@@ -113,7 +113,7 @@ jobs:
           {
             echo "Homedroid version: $version"
             echo "Source repository: kengineerog/homedroid"
-            echo "Source ref: ${{ github.event.inputs.source_ref || '386fd0768b2900fc9cf308040abb72b21f913615' }}"
+            echo "Source ref: ${{ github.event.inputs.source_ref || '7e45d4672146ce687199ce13274e465ee8d6b0dc' }}"
             echo "Source commit: $source_sha"
             echo "Test application ID: dev.homedroid.cameratest"
             echo "Signing: Gradle's default debug key (no production signing key is used)"
